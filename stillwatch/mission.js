@@ -1,3 +1,4 @@
+import {atX,atZ,pass,fieldOfView} from "./profile.js"
 // North Pass. Geometry and events share one clock so the closest traveller
 // under the reticle is also the one affected by a shot.
 export function makeMission(){
@@ -266,5 +267,31 @@ export function makeMission(){
   coat=['#334653','#50524a','#57495a'][floor(Math.random()*3)]
  }
  reset()
- return {draw,inspect,spot,shoot,reset,progress,actors,observe,resolve}
+ // Software fallback for devices without WebGL. Reproject each person at their actual depth.
+ function project(ctx,x,y,m,t,paint){
+  const F=330/Math.tan(fieldOfView(1)*Math.PI/360),scale=m||1
+  const projectX=u=>600+F*u/pass.platform,projectY=h=>330+F*(18-h)/pass.platform
+  c=ctx
+  if(paint){
+   c.save();rect(0,0,1200,660,grad(0,660,'#527892','#f9b37d','#334353'))
+   if(m){c.translate(600,330);c.scale(m,m);c.translate(-x,-y)}
+   if(!back){seed=947;back=document.createElement('canvas');back.width=1200;back.height=660;c=back.getContext('2d');landscape();c=ctx}
+   c.drawImage(back,0,0,1200,projectY(4)*660/330)
+   rect(0,projectY(-4),1200,450,grad(projectY(-4),530,'#b69f90','#406172','#142e3c'))
+   rect(0,projectY(0),1200,7,slate);rect(0,projectY(.04),1200,1,gold)
+   c.save();c.translate(projectX(-7.8),projectY(0));c.scale(.034,.034)
+   rect(-31,-119,62,119,dark);rect(16,-72,10,14,'#ff6136');label('04',0,-84,29,gold)
+   c.restore();rect(projectX(7.5),projectY(3),.3,6,dark);rect(projectX(6.9),projectY(3.5),8,1.8,slate)
+   label('2    EASTBOUND',projectX(8.95),projectY(2.85),.81,gold)
+  }
+  let hit=null
+  for(const a of actors(t)){
+   const d=-atZ(a.y),u=600+F*atX(a.x)/d,v=330+18*F/d,height=1.8*F/d
+   if(paint)person({...a,x:u,y:v,s:height/102},t)
+   if(abs(x-u)<height*.157&&y<v&&y>v-height)hit=a
+  }
+  if(paint)c.restore()
+  return hit
+ }
+ return {draw,inspect,spot,shoot,reset,progress,actors,observe,resolve,project}
 }

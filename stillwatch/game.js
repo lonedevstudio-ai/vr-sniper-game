@@ -1,10 +1,13 @@
-import {makeMission} from './mission.js'
-import {setup} from './xr.js'
+import {createViewer,centreY,crosshair} from './viewer.js'
+import {zoomValue,pass,optics} from './profile.js'
+import {makeMission} from './mission.js?v=2'
+import {setup} from './xr.js?v=2'
 const $=id=>document.getElementById(id), screen=$('scope'),c=screen.getContext('2d'), mission=makeMission(), img=document.createElement('canvas')
 img.width=1200;img.height=660
 const bg=img.getContext('2d'), ink='#10191e',paper='#fff6df',gold='#ffb76b',tau=Math.PI*2
 let mode='',type=0,t=0,x=600,y=325,mag=0,action=0,zoom=false,feedback='',until=0,info='',flash=0,result='',active=false,vr,shots=0
 const names=['Kestrel','Osprey','Shrike'], instructions=['Insert round','Seat magazine','Pull back','Push forward','Ready']
+let view, power=optics.start, lastPointer=null, attempted=false
 const cut=[
 ['Elias Venn','Rail contractor • Suspected saboteur','No facial image available. Identify Venn by his actions.'],
 ['Relay 04','First sign  /  Broken seal','Watch for someone breaking the orange seal on the relay cabinet.'],
@@ -45,14 +48,18 @@ function film(){
  rect(0,654,1200*t/20,6,gold);$('sub').textContent=cut[i][2]
 }
 function state(s){
- mode=s;t=0;until=0;flash=0;zoom=false;info='';x=600;y=325
+ mode=s;t=0;until=0;flash=0;zoom=false;info='';x=600;y=centreY;power=optics.start;lastPointer=null
  for(let id of ['base','play','end','brief'])$(id).hidden=s!==id
  $('poster').hidden=s!=='base';$('view').className=s==='base'?'home':''
  $('back').hidden=s==='base';$('vr').hidden=!vr||s!=='base';$('loc').hidden=s!=='base'
  document.querySelector('main').className=s==='play'?'live':''
- $('help').textContent=s==='play'?'Tap or drag to aim. Hold on both actions. Missing a clue? The traveller returns.':'For 3D headquarters, open this page in Quest Browser and select Enter VR.'
+ $('help').textContent=s==='play'?'Tap to centre your aim. Open the scope, then drag for fine adjustments. Hold each observation for 1.25 seconds.':'For 3D headquarters, open this page in Quest Browser and select Enter VR.'
  if(s==='play'||s==='brief'){
- mission.reset();mag=0;shots=0;action=0;$('zoom').textContent='Scope';updateAmmo()
+ mission.reset();mag=0;shots=0;action=0;syncPower();updateAmmo()
+ if(!attempted&&!active){
+  attempted=true
+  try{view=createViewer()}catch(e){console.warn('Starting reduced graphics mode',e)}
+ }
  }
 }
 function say(msg,sec=4){feedback=msg;until=t+sec}
@@ -75,7 +82,7 @@ function fire(){
  if(mode!=='play')return
  if(action!==4){say('Load your rifle first.',1.2);return}
  mag--;action=type===1?(mag?4:0):2;updateAmmo()
- shots++;let outcome=mission.shoot(x,y,t)
+ shots++;let outcome=mission.resolve(trace(),t)
  if(outcome==='miss'){flash=.16;say('Missed. The crowd is moving. Recheck your view.',3);return}
  result=outcome==='win'?'Mission complete':outcome==='early'?'Identity unconfirmed':'Civilian hit'
  $('result').textContent=shots+' shot'+(shots===1?'':'s')+'   /   '+mission.progress()+' of 2 observations'
@@ -83,36 +90,29 @@ function fire(){
  $('why').textContent=outcome==='win'?'Venn stopped. All ten civilians are safe.':outcome==='early'?'Watch both actions before firing.':'Check who is in front of your target before firing.'
  $('again').textContent=outcome==='win'?'Replay':'Retry';state('end')
 }
-function scope(){
- if(x<0||x>1200||y<0||y>660)return
- c.save();c.translate(x,y)
- if(zoom){
- c.beginPath();c.arc(0,0,174,0,tau);c.clip();rect(-175,-175,350,350,ink)
- c.drawImage(img,-x*2.65,-y*2.65,3180,1749)
- }
- for(let j=0;j<2;j++){
- c.beginPath();c.arc(0,0,zoom?168:38,0,tau);c.strokeStyle=j?paper:ink;c.lineWidth=zoom?(j?2:11):(j?2:5);c.stroke()
- for(let a=0;a<4;a++){c.rotate(Math.PI/2);rect(6,j?-1:-2.5,zoom?160:44,j?2:5,j?paper:ink)}
- }
- rect(-3,-3,6,6,'#ff593f');c.restore()
+function trace(){
+ const actors=mission.actors(t)
+ return view?view.trace(actors,t,x,y):mission.project(c,x,y,0,t,false)
 }
 function draw(dt){
  t+=dt
  if(mode==='brief'&&t>=20)state('play')
- if(mode!=='end')mission.draw(bg,mode==='base'?t+13:mode==='brief'?1:t)
- c.drawImage(img,0,0)
+ if(mode==='brief'||mode==='base'){
+  mission.draw(bg,mode==='base'?t+13:1)
+  c.drawImage(img,0,0)
+ }
  if(mode==='brief')film()
  if(mode==='play'){
- info=mission.inspect(x,y,t)
- scope()
- let clues=mission.progress()+' / 2 signs'
- $('clues').textContent=clues
- let msg=t<until?feedback:info||'Watch for a broken seal at Relay 04 and a red beacon at Platform 2.'
- $('intel').textContent=msg
- if(flash>0){rect(0,0,1200,660,'#ffffcc88');flash-=dt}
+  const ratio=zoom?power:0
+  const hit=view?view.render(c,mission.actors(t),t,x,y,ratio):mission.project(c,x,y,ratio,t,true)
+  info=mission.observe(hit,t)
+  crosshair(c,x,y,ratio,pass.platform)
+  $('clues').textContent=mission.progress()+' / 2 signs'
+  $('intel').textContent=t<until?feedback:info||(zoom?'Relay 04 is on the left. Watch for the red beacon under the sign on the right.':'The platform is across the water. Open the scope to inspect it.')
+  if(flash>0){rect(0,0,1200,660,'#ffffcc88');flash-=dt}
  }
  if(mode==='end'){
- rect(0,0,1200,660,'#091619bb')
+ rect(0,0,1200,660,ink);c.drawImage(img,0,0);rect(0,0,1200,660,'#091619bb')
  text(result.toUpperCase(),600,312,68,paper,900,'center')
  text($('why').textContent,600,380,29,gold,500,'center')
 
@@ -127,14 +127,35 @@ $('start').onclick=()=>state('brief');$('again').onclick=$('skip').onclick=()=>s
 $('reset').onclick=$('back').onclick=$('home').onclick=()=>state('base')
 $('extra').onclick=()=>{mag++;updateAmmo()};$('load').onclick=reload;$('fire').onclick=fire
 function spot(){if(mode==='play')say('Spotter  /  '+mission.spot(t),4)}
-function toggle(){zoom=!zoom;$('zoom').textContent=zoom?'Wide':'Scope'}
-$('spot').onclick=spot;$('zoom').onclick=toggle
-function aim(e){
- let r=screen.getBoundingClientRect()
- x=(e.clientX-r.left)*1200/r.width;y=(e.clientY-r.top)*660/r.height
+function syncPower(){
+ $('zoom').textContent=zoom?'Wide':'Scope '+power+'×'
+ $('minus').hidden=$('plus').hidden=!zoom
+ $('minus').disabled=power<=4;$('plus').disabled=power>=16
+ $('plus').textContent=power+'× +'
 }
-screen.onpointerdown=e=>{screen.setPointerCapture(e.pointerId);aim(e)}
-screen.onpointermove=e=>{if(e.buttons)aim(e)}
+function toggle(){zoom=!zoom;syncPower()}
+function step(d){power=zoomValue(power+d);syncPower()}
+$('spot').onclick=spot;$('zoom').onclick=toggle
+$('plus').onclick=()=>step(1);$('minus').onclick=()=>step(-1)
+function aim(e,down){
+ if(mode!=='play')return
+ const r=screen.getBoundingClientRect(),px=(e.clientX-r.left)*1200/r.width,py=(e.clientY-r.top)*660/r.height
+ if(!zoom){x=px;y=py}
+ else if(!down&&lastPointer){x+=(px-lastPointer.x)/power;y+=(py-lastPointer.y)/power}
+ lastPointer={x:px,y:py}
+ x=Math.min(1120,Math.max(80,x));y=Math.min(570,Math.max(90,y))
+}
+screen.onpointerdown=e=>{screen.setPointerCapture(e.pointerId);aim(e,true)}
+screen.onpointermove=e=>{if(e.buttons)aim(e,false)}
+screen.onwheel=e=>{if(mode==='play'&&zoom){e.preventDefault();step(e.deltaY<0?1:-1)}}
+window.addEventListener('keydown',e=>{
+ if(mode!=='play'||e.target.tagName==='BUTTON'&&e.key===' ')return
+ if(e.key.toLowerCase()==='f'&&!e.repeat)toggle()
+ if(e.key==='+'||e.key==='=')step(1)
+ if(e.key==='-')step(-1)
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){x+=(e.key==='ArrowLeft'?-1:1)*(zoom?2/power:1);e.preventDefault()}
+ if(e.key==='ArrowUp'||e.key==='ArrowDown'){y+=(e.key==='ArrowUp'?-1:1)*(zoom?2/power:1);e.preventDefault()}
+})
 state('base');choose(0)
 document.querySelectorAll('.kit img').forEach((el,i)=>{
  const tone=['#aa976f','#818e8f','#c68356'][i]

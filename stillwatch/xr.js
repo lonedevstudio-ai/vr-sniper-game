@@ -2,17 +2,20 @@ import * as T from './three.module.min.js'
 import {makeBody} from './body.js'
 import {makeRifle} from './rifle.js'
 import {makeAlignment} from './alignment.js'
-import {makeMission} from './mission.js'
-import {alps,group,kit,V} from './scenery.js'
+import {makeMission} from './mission.js?v=2'
+import {alps,group,kit,V} from './scenery.js?v=2'
 import {headquarters} from './hq.js'
-import {crossing} from './pass.js'
+import {daylight,targetFor,offscreen} from './light.js'
+import {optics,fieldOfView,zoomValue,shouldScope,sightLine} from './profile.js'
+import {crossing} from './pass.js?v=2'
 const rifles=['Kestrel','Osprey','Shrike']
 export function setup(canvas,api,Renderer=T.WebGLRenderer){
  const renderer=new Renderer({alpha:true,antialias:true,xrCompatible:true})
  renderer.setSize(760,245);renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local')
- const scene=new T.Scene(),cam=new T.PerspectiveCamera(75,1,.022,125)
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(75,1,.042,optics.far)
+ const baseLights=group(scene,'Hangar lights')
  const sun=new T.DirectionalLight(0xffe0ba,2.05);sun.position.set(4,6,-4)
- scene.add(sun,new T.HemisphereLight(0xe2edff,0xb9a48f,1.67))
+ baseLights.add(sun,new T.HemisphereLight(0xe2edff,0xb9a48f,1.67))
  const gun=makeRifle(scene),fit=makeAlignment(),mission=makeMission(),ctx=canvas.getContext('2d')
  const rig=group(scene,'World'),overlay=group(scene,'Briefing and fit')
  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.generateMipmaps=false;tex.minFilter=T.LinearFilter
@@ -26,15 +29,33 @@ export function setup(canvas,api,Renderer=T.WebGLRenderer){
  bar.b(0xff8734,0,0,0,.193,.044,.049)
  for(const s of [-1,1])bar.b(0xfca644,.089*s,.044,0,.017,.092,.025)
  bar.finish();handle.visible=false
- const scopeCam=new T.PerspectiveCamera(11,1,.97,120)
- const target=new T.WebGLRenderTarget(512,512,{depthBuffer:true})
- const lens=new T.Mesh(new T.CircleGeometry(.078,48),new T.MeshBasicMaterial({map:target.texture,toneMapped:false}))
- const ring=new T.Mesh(new T.TorusGeometry(.081,.005,8,48),new T.MeshBasicMaterial({color:0x14202a}))
- lens.add(ring);lens.visible=false;gun.root.add(lens);lens.position.set(0,.16,.079)
- for(const i of [0,1]){
-  const line=new T.Mesh(new T.PlaneGeometry(.155,.00065),new T.MeshBasicMaterial({color:0x161d20}))
-  line.rotation.z=i*Math.PI/2;line.position.z=.0008;lens.add(line)
+ const scopeCam=new T.PerspectiveCamera(fieldOfView(8),1,1.7,optics.far)
+ const target=targetFor(renderer,768,768)
+ const lens=new T.Mesh(new T.CircleGeometry(.082,80),new T.MeshBasicMaterial({map:target.texture}))
+ const rim=new T.Mesh(new T.TorusGeometry(.084,.004,8,64),new T.MeshBasicMaterial({color:0x12202b,toneMapped:false}))
+ lens.add(rim);lens.visible=false;gun.root.add(lens);lens.position.set(0,.16,.079)
+ const reticle=document.createElement('canvas');reticle.width=reticle.height=768
+ const ink=reticle.getContext('2d'),retTex=new T.CanvasTexture(reticle);retTex.colorSpace=T.SRGBColorSpace
+ const overlayDisk=new T.Mesh(new T.CircleGeometry(.082,80),new T.MeshBasicMaterial({map:retTex,transparent:true,depthWrite:false,toneMapped:false}))
+ overlayDisk.position.z=.0006;lens.add(overlayDisk)
+ const hands=group(scene,'Body'),gaze=V(),axis=V(),back=V(),filtered=new T.Quaternion()
+ let sky,light,power=8,auto=false,latch=false
+ function dial(value){
+  power=zoomValue(value);scopeCam.fov=fieldOfView(power);scopeCam.updateProjectionMatrix()
+  ink.save();ink.clearRect(0,0,768,768);ink.translate(384,384)
+  let gradient=ink.createRadialGradient(0,0,288,0,0,384)
+  gradient.addColorStop(0,'#03091700');gradient.addColorStop(1,'#030917bc')
+  ink.fillStyle=gradient;ink.fillRect(-384,-384,768,768);ink.fillStyle='#0c171d'
+  for(let i=0;i<4;i++){
+   ink.rotate(Math.PI/2);ink.fillRect(6,-1,355,2);ink.fillRect(283,-3,97,6)
+   for(let j=1;j<12;j++){let h=j%4?5:9;ink.fillRect(j*22,-h,1.8,h*2)}
+  }
+  ink.fillStyle='#ff4923';ink.fillRect(-2,-2,4,4)
+  ink.fillStyle='#101921de';ink.fillRect(-137,218,274,48);ink.fillStyle='#ffe6b3';ink.textAlign='center'
+  ink.font='bold 30px monospace';ink.fillText(power+'×   /   280 m',0,252);ink.restore()
+  retTex.needsUpdate=true
  }
+ dial(optics.start)
  function pictures(list){
   const still=new T.OrthographicCamera(-.686,.686,.221,-.221,.01,8)
   still.position.set(-2,.24,-.38);still.lookAt(0,.05,-.24)
@@ -43,8 +64,8 @@ export function setup(canvas,api,Renderer=T.WebGLRenderer){
   finally{gun.setPreview(false);gun.setType(0)}
  }
  function build(){
-  scene.background=new T.Color(0x10191f);body=makeBody(scene)
-  alps(rig);hq=headquarters(rig);pass=crossing(rig)
+  scene.background=new T.Color(0x10191f);body=makeBody(hands)
+  sky=alps(rig);hq=headquarters(rig);pass=crossing(rig);light=daylight(renderer,scene,rig,pass)
  }
  function change(next){
   mode=next;clock=0;hold=0;until=0;info='';zoom=false;pulling=false;rearm=true
@@ -52,7 +73,9 @@ export function setup(canvas,api,Renderer=T.WebGLRenderer){
   hq.reset();hq.world.visible=next==='hq'
   pass.world.visible=next==='play'||next==='end';pass.debrief(next==='end'?outcome:'')
   gun.root.visible=false;lens.visible=false;overlay.visible=next==='brief'
-  if(next==='play'){mission.reset();gun.setType(type)}
+  baseLights.visible=sky.visible=!pass.world.visible
+  auto=latch=false
+  if(next==='play'){mission.reset();gun.setType(type);dial(optics.start)}
   initial=true;paint=-100
  }
  function edges(lb,rb,L,R){
@@ -68,7 +91,7 @@ export function setup(canvas,api,Renderer=T.WebGLRenderer){
   return result
  }
  function interrupt(){
-  heldBefore={};rearm=true;hold=0;pulling=false;handle.position.copy(start)
+  heldBefore={};rearm=true;hold=0;pulling=false;auto=false;lens.visible=false;handle.position.copy(start)
   gun.root.visible=false;gun.update(null,false,0);hq?.reset()
  }
  function centre(obj){
@@ -78,13 +101,9 @@ export function setup(canvas,api,Renderer=T.WebGLRenderer){
  }
  function say(s,sec=3){info=s;until=clock+sec}
  function magnify(){
-  const prev=renderer.getRenderTarget()
-  scopeCam.position.set(0,.16,0).applyQuaternion(right.quaternion).add(right.position)
-  scopeCam.quaternion.copy(right.quaternion)
-  // Render only the station. Do not run the XR camera update for the optic.
-  pass.blind.visible=false;pass.cue.visible=false;gun.root.visible=false;renderer.xr.enabled=false
-  try{renderer.setRenderTarget(target);renderer.render(scene,scopeCam)}
-  finally{renderer.setRenderTarget(prev);renderer.xr.enabled=true;gun.root.visible=true;pass.blind.visible=true}
+  scopeCam.position.set(0,.16,0).applyQuaternion(gun.root.quaternion).add(right.position)
+  scopeCam.quaternion.copy(gun.root.quaternion)
+  offscreen(renderer,target,scene,scopeCam,[gun.root,pass.blind,pass.cue,hands])
  }
  function frame(ms,frame){
   if(!frame||!session)return
@@ -113,10 +132,11 @@ export function setup(canvas,api,Renderer=T.WebGLRenderer){
   rig.visible=!fit.open&&mode!=='brief'
   overlay.visible=!rig.visible
   if(fit.open){
-   gun.root.visible=false;gun.update(null,false,0)
+   baseLights.visible=true;gun.root.visible=false;gun.update(null,false,0)
    if(ms-paint>=30){fit.draw(ctx,!!L,!!R);paint=ms;tex.needsUpdate=true}
    renderer.render(scene,cam);return
   }
+  baseLights.visible=!pass.world.visible
   const blocked=rearm||!L||!R
   if(rearm&&L&&R&&!held&&!rightHeld&&!rb[0]?.pressed&&!lb[0]?.pressed&&!rb[3]?.pressed)rearm=false
   if(!blocked){
@@ -148,17 +168,26 @@ export function setup(canvas,api,Renderer=T.WebGLRenderer){
    }else if(!blocked&&ev.fire){change('play');return}
   }else{
    gun.root.visible=!!R
-   if(R){
-    gun.root.position.copy(R.position);gun.root.quaternion.copy(R.quaternion);gun.root.updateMatrixWorld(true)
-    origin.set(0,.16,0).applyQuaternion(R.quaternion).add(R.position)
-    dir.set(0,0,-1).applyQuaternion(R.quaternion)
-    inv.copy(rig.quaternion).invert();origin.sub(rig.position).applyQuaternion(inv);dir.applyQuaternion(inv)
+   if(!blocked&&ev.a)zoom=!zoom
+   if(Math.abs(ra[3]||0)<.32)latch=false
+   if(!blocked&&!latch&&Math.abs(ra[3]||0)>.62){
+    dial(power-Math.sign(ra[3]));latch=true
    }
-   const p=dir.z<-.1?(-1.5-origin.z)/dir.z:-1
-   const visible=!blocked&&p>0&&Math.abs(origin.x+p*dir.x)<1.46&&Math.abs(origin.y+p*dir.y)<.685
+   if(R){
+    gaze.set(0,0,-1).applyQuaternion(head.quaternion)
+    axis.set(0,0,-1).applyQuaternion(R.quaternion)
+    back.set(0,.16,.079).applyQuaternion(R.quaternion).add(R.position)
+    auto=shouldScope(head.position,back,axis,gaze,auto)
+    if(!lens.visible||blocked||filtered.angleTo(R.quaternion)>.18)filtered.copy(R.quaternion)
+    else filtered.slerp(R.quaternion,1-Math.exp(-dt*(rightHeld?6:17)))
+    gun.root.position.copy(R.position);gun.root.quaternion.copy(filtered);gun.root.updateMatrixWorld(true)
+    origin.set(0,.16,0).applyQuaternion(filtered).add(R.position)
+    dir.set(0,0,-1).applyQuaternion(filtered)
+    inv.copy(rig.quaternion).invert();origin.sub(rig.position).applyQuaternion(inv);dir.applyQuaternion(inv)
+   }else auto=false
+   const visible=!blocked&&sightLine(origin,dir)
    const hit=pass.act(mission.actors(clock),clock,origin,dir,visible)
    const detail=mission.observe(hit,clock)
-   if(!blocked&&ev.a)zoom=!zoom
    if(!blocked&&ev.spot)say('Spotter   /   '+mission.spot(clock),4)
    const hint=gun.update(blocked?null:L,!blocked&&held,dt)
    if(!blocked&&ev.fire){
@@ -170,9 +199,11 @@ export function setup(canvas,api,Renderer=T.WebGLRenderer){
      else{pass.cue.visible=false;change('end');return}
     }
    }
-   pass.status(rifles[type]+'    '+gun.status(),!L||!R?'Bring both controllers into view':blocked?'Release grips and triggers':hint,
+   pass.status(power+'×    '+rifles[type]+'    '+gun.status(),!L||!R?'Bring both controllers into view':blocked?'Release grips and triggers':hint,
     clock<until?info:detail||'Watch Relay 04 and Platform 2. Hold aim on each action.',mission.progress())
-   lens.visible=zoom&&!!R
+   light.update(clock,[gun.root,hands])
+   lens.visible=(auto||zoom)&&!!R
+   if(lens.visible)pass.cue.visible=false
    if(lens.visible)magnify()
   }
   renderer.render(scene,cam)

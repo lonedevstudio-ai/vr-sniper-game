@@ -5,16 +5,16 @@
 @media(orientation:landscape) and (max-height:600px){main{width:100%}main.live{display:grid;grid-template-columns:68% 32%;align-items:center}main.live header,main.live footer{display:none}#actions{gap:4px}#actions button{padding:4px 7px;min-height:36px;font-size:12px}#intel{font-size:14px;min-height:72px;padding:5px 0}#play small{font-size:12px}}
 @media(min-width:900px){main{width:min(1200px,max(800px,calc((100svh - 350px)*1.818)))}main.live{width:min(1200px,max(800px,calc((100svh - 285px)*1.818)))}}
 @media(min-height:601px),(min-width:1000px){#reset{display:none}}
-#vr{flex:none;min-width:148px}#vr:disabled{opacity:.65}
+#minus,#plus{min-width:52px;flex:0 auto!important;color:#ffd394}#zoom{color:#ffd394;border-color:#ae895c}#vr{flex:none;min-width:148px}#vr:disabled{opacity:.65}
 @media(max-width:680px){header:has(#vr:not([hidden])) #loc{display:none}#vr{min-width:112px}}
 </style></head><body><main>
-<header><b><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3"><circle cx="20" cy="20" r="14"/><path d="M20 0V12M20 28V40M0 20H12M28 20H40M11 25L20 15L29 25"/></svg>Stillwatch</b><small id="loc">North Pass &nbsp; / &nbsp; 17:42</small><button id="vr" hidden>Enter VR</button><button hidden id="back">Base</button></header>
-<div id="view" class="home"><canvas id="scope" width="1200" height="660"></canvas><div id="poster"><div class="label">Mission 01 &nbsp; / &nbsp; Alpine line</div><h1>The<br>Crossing</h1><p>A saboteur is hiding among the passengers.<br>Identify him before you fire.</p></div></div>
+<header><b><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3"><circle cx="20" cy="20" r="14"/><path d="M20 0V12M20 28V40M0 20H12M28 20H40M11 25L20 15L29 25"/></svg>Stillwatch</b><small id="loc">North Pass &nbsp; / &nbsp; V0.2</small><button id="vr" hidden>Enter VR</button><button hidden id="back">Base</button></header>
+<div id="view" class="home"><canvas id="scope" width="1200" height="660"></canvas><div id="poster"><div class="label">Mission 01 &nbsp; / &nbsp; Alpine line &nbsp; / &nbsp; 280 m</div><h1>The<br>Crossing</h1><p>A saboteur is hiding among the passengers.<br>Identify him before you fire.</p></div></div>
 <section id="base"><small>Choose your rifle</small><div class="kit">
 <button class="active"><img alt="">Kestrel<span>Magazine · Bolt</span></button><button><img alt="">Osprey<span>Magazine · Semi</span></button><button><img alt="">Shrike<span>Single round</span></button></div>
 <div class="row"><p id="message">Choose a rifle to preview the briefing.</p><button id="start" class="hot">Play briefing</button></div></section>
 <section id="brief" hidden><div class="row"><p id="sub"></p><button id="skip">Skip briefing</button></div></section>
-<section id="play" hidden><div class="row"><small id="ammo"></small><small id="clues" class="label"></small></div><p id="intel"></p><div id="actions"><button id="load">Load</button><button id="extra" hidden>Add round</button><button id="zoom">Scope</button><button id="spot">Spotter</button><button id="fire" class="hot">Fire</button><button id="reset">Base</button></div></section>
+<section id="play" hidden><div class="row"><small id="ammo"></small><small id="clues" class="label"></small></div><p id="intel"></p><div id="actions"><button id="load">Load</button><button id="extra" hidden>Add round</button><button hidden id="minus" aria-label="Zoom out">−</button><button id="zoom">Scope 8×</button><button hidden id="plus" aria-label="Zoom in">8× +</button><button id="spot">Spotter</button><button id="fire" class="hot">Fire</button><button id="reset">Base</button></div></section>
 <section id="end" hidden><small class="label" id="result"></small><h2 id="title"></h2><p id="why"></p><button id="again" class="hot">Retry</button> <button id="home">Base</button></section>
 <footer id="help">Open in Quest Browser with both controllers for immersive VR.</footer>
-</main><script type="module" src="./game.js"></script></body></html>
+</main><script type="module" src="./game.js?v=2"></script></body></html>

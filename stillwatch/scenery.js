@@ -5,7 +5,7 @@ export function group(parent,name){
 }
 // Bake the fixed meshes by material. One draw for the architecture, one for the lamps.
 export function kit(parent,lit=true){
- const P=[],N=[],C=[],m=new T.Matrix4(),q=new T.Quaternion(),v=V(),n=V(),color=new T.Color()
+ const P=[],N=[],C=[],U=[],m=new T.Matrix4(),q=new T.Quaternion(),v=V(),n=V(),color=new T.Color()
  const cube=new T.BoxGeometry(),cone=new T.ConeGeometry(.5,1,7),cyl=new T.CylinderGeometry(.5,.5,1,12)
  function place(c,x,y,z,w,h,d,rx=0,ry=0,rz=0,g=cube){
   q.setFromEuler(new T.Euler(rx,ry,rz));m.compose(v.set(x,y,z),q,n.set(w,h,d));color.set(c)
@@ -13,13 +13,17 @@ export function kit(parent,lit=true){
   for(const i of g.index.array){
    v.fromBufferAttribute(g.attributes.position,i).applyMatrix4(m)
    n.fromBufferAttribute(g.attributes.normal,i).applyMatrix3(norm).normalize()
+   const a=Math.abs(n.x),b=Math.abs(n.y),d=Math.abs(n.z)
+   const u=a>d?v.z:v.x, r=b>Math.max(a,d)?(a>d?v.x:v.z):v.y
+   U.push(u*.43,r*.43)
    P.push(v.x,v.y,v.z);N.push(n.x,n.y,n.z);C.push(color.r,color.g,color.b)
   }
  }
  function finish(){
   const geo=new T.BufferGeometry()
-  for(const [name,buf] of [['position',P],['normal',N],['color',C]])geo.setAttribute(name,new T.Float32BufferAttribute(buf,3))
+  for(const [name,buf] of [['position',P],['normal',N],['color',C],['uv',U]])geo.setAttribute(name,new T.Float32BufferAttribute(buf,3))
   const mesh=new T.Mesh(geo,lit?new T.MeshStandardMaterial({vertexColors:true,roughness:.87}):new T.MeshBasicMaterial({vertexColors:true}))
+  mesh.userData.surface=lit?'stone':'light'
   parent.add(mesh);cube.dispose();cone.dispose();cyl.dispose();return mesh
  }
  return {b:place,tree:(c,x,y,z,w,h)=>place(c,x,y,z,w,h,w,0,0,0,cone),
@@ -38,7 +42,7 @@ export function screen(parent,w,h,x,y,z,pixels=1024,yaw=0,tilt=0){
  return {mesh,ctx,box,text,refresh(){map.needsUpdate=true},w:pixels,h:canvas.height}
 }
 export function sign(parent,str,x,y,z,w,h,angle=0){
- const s=screen(parent,w,h,x,y,z,768,angle)
+ const s=screen(parent,w,h,x,y,z,768,angle);s.mesh.name=str
  s.box(0,0,s.w,s.h,'#142328');s.box(0,0,14,s.h,'#ffb361')
  s.text(str,384,s.h*.72,s.h*.62,'#ffdfa9','center',705);s.refresh()
 }
